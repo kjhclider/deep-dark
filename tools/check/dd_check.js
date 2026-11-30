@@ -69,6 +69,14 @@ const battle=(name,title,start)=>sc(name,title,async()=>{UI.closeModal&&UI.close
 battle("battle_city","도시 방어전",()=>practiceStart("village"));
 for(const L of [0,1,2,3])battle("battle_walls"+L,"왕궁 방어전 성벽 "+L+"단계",()=>{practiceStart("siege");S.bld.walls=L;});
 battle("battle_prologue","프롤로그 전투",()=>startPrologue());
+/* 사다리 넘어짐 (2026-11-30): 왕궁 방어전 3단계에서 오르는 사다리 하나를 넘어뜨리고, 성 밖 26m, 높이 12m에서 0.5초, 1.3초 뒤를 찍는다 */
+sc("battle_ladder","사다리 넘어짐",async()=>{UI.closeModal&&UI.closeModal();practiceStart("siege");S.bld.walls=3;await D.battleWait();await wait(1500);
+  let s=null;for(let i=0;i<900&&!s;i++){D.step(1,1/30);s=BT.sq.find(q=>q.climbing&&act(q)&&q.side===BT.wallAtk);}if(!s){D.errs.push("scene battle_ladder: 오르는 사다리 없음");return;}
+  const pu=BT.sq.filter(q=>act(q)&&q.side===BT.wallDef&&!isRng(q.t)).sort((a,b)=>Math.hypot(a.x-s.x,a.z-s.z)-Math.hypot(b.x-s.x,b.z-s.z))[0];
+  const a=wAng(s.x,s.z),cam=()=>{const p=wPt(a+0.12,-26),w=wPt(a,0);E.cam.position.set(p.x,bH(p.x,p.z)+12,p.z);E.cam.lookAt(w.x,bH(w.x,w.z)+5,w.z);E.cam.updateMatrixWorld(true);};
+  const shoot=async(name,title)=>{for(const [T,sfx2,t] of [[0.95,"_night"," (밤)"],[0.1,"_morning"," (아침)"]]){D.T=T;S.t=T;dayNight(BR.lights,BR.sky,E.scene,null,null);D.step(1,1e-4);cam();await D.shot(name+sfx2,title+t);}};
+  const D0=8;s.ladDown=BT.t+D0;s.ladFallT0=BT.t;s.ladDownDur=D0;if(pu)ladFallFx(s,pu);D.step(15,1/30);await shoot("ladder_fall_05","사다리 넘어짐 0.5초");D.step(24,1/30);await shoot("ladder_fall_13","사다리 넘어짐 1.3초(땅에 닿음)");
+  if(D.battleProbe)D.battleProbe("battle_ladder");});
 battle("battle_throne","망자의 왕좌 전투",()=>{practiceStart("gen");UI.closeModal();const a=WAR.ourArmy;startBattle({kind:"assault",site:"f_throne",our:a,foes:S.sites.f_throne.garrison,title:"망자의 왕좌 (확인)"});});
 
 D.tour=async function(only){D.guard();for(const s of D.SCENES){if(only&&!only.includes(s.name))continue;try{await s.fn();}catch(e){D.errs.push("scene "+s.name+": "+e.message);}}D.aspect();};
