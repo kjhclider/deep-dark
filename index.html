@@ -2671,6 +2671,13 @@ function kingHeadSteady(m,dt){const H=m.userData.hero;if(!H)return;if(H.headB===
     const hp=H.hipB;hp.parent.getWorldQuaternion(_hsP);_hsC.setFromAxisAngle(_hsY,-H._hm*H._hs);hp.quaternion.premultiply(_hsP.clone().invert().multiply(_hsC).multiply(_hsP));hp.updateMatrixWorld(true);}
   hb.getWorldQuaternion(_hsQ);_hsV.set(0,0,1).applyQuaternion(_hsQ);const hy=Math.atan2(_hsV.x,_hsV.z);const d=angDiff(hy,fy)*(H.cur==="idle"?1:0.75)*H._hs;if(!isFinite(d))return;   /* 서 있을 때는 다 되돌린다(75%면 머리가 12도 오른쪽에 남아 볏이 비스듬했다) */
   hb.parent.getWorldQuaternion(_hsP);_hsC.setFromAxisAngle(_hsY,d);hb.quaternion.premultiply(_hsP.clone().invert().multiply(_hsC).multiply(_hsP));hb.updateMatrixWorld(true);}
+/* 베기 동작 땅 밑 막기 (2026-11-30): 우클릭 베기(sw_slash1, 3, 5)는 무릎을 굽히며 엉덩이를 낮춰, 서 있을 때보다 발이 11~13cm 더 땅에 묻히고 칼끝이 땅 밑 12~17cm까지 들어갔다.
+   서 있거나 걸을 때 발 뼈의 가장 낮은 높이(몸 원점 기준)를 기억해 두고, 벨 때 그보다 내려간 만큼 엉덩이 뼈를 들어 올린다(0.1초에 걸쳐 들어가고 빠진다) */
+function kingGround(m,dt,on){const H=m.userData.hero;if(!H)return;if(H.gfB===undefined){H.gfB=[];H.gHip=null;m.children[0].traverse(o=>{if(!o.isBone)return;if(/(Foot|ToeBase)$/.test(o.name))H.gfB.push(o);if(!H.gHip&&/Hips$/.test(o.name))H.gHip=o;});}if(!H.gfB.length||!H.gHip||!H.gHip.parent)return;
+  m.updateMatrixWorld(true);let lo=1e9;for(const b of H.gfB){b.getWorldPosition(_hsV);if(_hsV.y<lo)lo=_hsV.y;}lo-=m.position.y;if(!isFinite(lo))return;
+  if(!on){if(H.cur==="idle"||H.cur==="walk"){H.gBase=H.gBase===undefined?lo:Math.min(H.gBase+dt*0.05,Math.max(lo,H.gBase-dt*0.05));}}
+  const want=on&&H.gBase!==undefined?Math.max(0,H.gBase-lo)*1.8:0;   /* 발 뼈보다 발끝 정점이 더 내려간다(발가락을 누르는 자세): 뼈로 잰 만큼만 들면 발이 땅 밑 16cm에 남아 1.8배 */H.gLift=(H.gLift||0)+(want-(H.gLift||0))*Math.min(1,dt*10);if(!(H.gLift>0.002))return;
+  const hp=H.gHip;hp.parent.getWorldQuaternion(_hsP);const ps=new THREE.Vector3();hp.parent.getWorldScale(ps);_hsV.set(0,H.gLift,0).applyQuaternion(_hsP.clone().invert()).divideScalar(ps.y||1);hp.position.add(_hsV);hp.updateMatrixWorld(true);}
 /* 말 탄 왕 앞 보기 (2026-11-28): 말 타기 동작(ride)은 몸통(어깨선)을 진행 방향보다 8도, 머리를 9도 왼쪽으로 돌린 채 고정돼 있어 "왼쪽을 보며 달리는" 것처럼 보였다(프롤로그 전투에서 잼). 베거나 맞지 않을 때 허리(Spine)로 어깨를, 그다음 머리를 앞으로 돌린다 */
 function kingRideFwd(m,dt,on){const H=m.userData.hero;if(!H)return;if(H.rfB===undefined){H.rfB=null;const b={};m.children[0]&&m.children[0].traverse(o=>{if(!o.isBone)return;for(const [k,re] of [["sp",/Spine$/],["ls",/LeftShoulder$/],["rs",/RightShoulder$/],["hd",/Head$/]])if(!b[k]&&re.test(o.name))b[k]=o;});if(b.sp&&b.ls&&b.rs&&b.hd)H.rfB=b;}const B=H.rfB;if(!B)return;
   H._rf=(H._rf||0)+((on?1:0)-(H._rf||0))*Math.min(1,dt*5);if(H._rf<0.01)return;
@@ -4043,6 +4050,8 @@ const REGENT_NAMES=["재상 오스윈","대법관 벨리아","시종장 마렌",
 const REGENT_LOOK={custom:{unit:"cav"}};
 function regentName(){if(!S.regent)S.regent=pick(REGENT_NAMES);return S.regent;}
 const regentOn=()=>!!S&&!S.practice&&!kingHome();
+/* 왕 모델이 지금 상태와 맞지 않으면 true: 프롤로그 중에는 선왕(oldking), 아니면 그 밖의 모델 */
+function kingModelStale(m){if(!m||!m.userData)return false;const wantOld=!!(S&&S.prologue&&typeof CHR!=="undefined"&&CHR.ready&&CHR.gltf.oldking);return !!m.userData.oldking!==wantOld;}
 function avatarModel(){const r=regentOn();const m=makeKing(r?REGENT_LOOK:(S.skin||"ashen"));if(m)m.userData.regent=r;return m;}
 function capReskin(){const o=CAP.king;if(!o||!CAP.scene)return;const n=avatarModel();if(!n)return;n.position.copy(o.position);n.rotation.copy(o.rotation);if(n.userData.hero)heroSheathe(n,true);CAP.scene.remove(o);CAP.scene.add(n);CAP.king=n;if(typeof KC!=="undefined"&&KC.model===o)KC.model=n;}
 function regentCheck(){if(!S||S.practice||(typeof DUEL!=="undefined"&&DUEL.on))return;const r=regentOn();
@@ -4161,6 +4170,7 @@ function enterCapital(){
   buildCapital();rebuildCapital();if(regentOn())setTimeout(()=>UI.bannerSay(`섭정 ${regentName()} — 왕은 출정 중이다. 왕궁 일은 그대로 볼 수 있다`),700);
   E.scene=CAP.scene;capActive=true;
   if(CAP.king&&CAP.king.parent!==CAP.scene)CAP.scene.add(CAP.king);   // 대전에 데려갔던 왕을 다시
+  if(kingModelStale(CAP.king))capReskin();   /* 왕도는 한 번만 짓는다: 프롤로그(선왕 모델) 때 만든 왕이 새 판에서도 남아 투구 왕이 아니던 것 */
   setCamMode("tp");E.tp.clampFn=ptCamClamp;E.tp.ceil=null;E.tp.target=()=>({x:CAP.pos.x,y:capHm(CAP.pos.x,CAP.pos.z),z:CAP.pos.z});E.tp.heightFn=capHm;
   if(!CAP.camInit){E.tp.yaw=0;E.tp.pitch=0.28;E.tp.dd=7;CAP.camInit=true;}
   clearLabels();for(const s of CAP.spots){const el=document.createElement("div");el.className="lbl spot";el.innerHTML=`<b>${esc(s.name)}</b>`;s.el=el;s.L=addLabel(el,()=>({x:s.x,y:capH(s.x,s.z)+3.2,z:s.z}),{maxD:60});}
@@ -4692,7 +4702,7 @@ function palSpots(){
 function enterPalace(seam){if(regentOn())setTimeout(()=>UI.bannerSay(`섭정 ${regentName()}이(가) 왕좌 옆에서 정사를 본다`),700);
   const sm=seam===true&&UI.mode==="capital"&&!!CAP.king;
   buildPalace();placeGenerals();if(S){S.tut=S.tut||{};S.tut.palace=true;}
-  E.scene=PAL.scene;clearLabels();ptInit();const off=PT.zp-PT.zc;
+  E.scene=PAL.scene;clearLabels();ptInit();const off=PT.zp-PT.zc;if(!sm&&kingModelStale(PAL.king))palReskin();   // 프롤로그 때 만든 선왕이 새 판 대전에 남지 않게
   if(sm){PAL.pos={x:CAP.pos.x,z:CAP.pos.z+off};PAL.face=KC.face;}else{PAL.pos={x:0,z:20};PAL.face=Math.PI;}PAL.sit=false;PAL.inT=0;
   const tp=E.tp,keep=sm?{yaw:tp.yaw,pitch:tp.pitch,dist:tp.dist,piv:tp.piv&&tp.piv.clone(),cur:tp.cur.clone()}:null;
   if(PAL.king&&PAL.king.parent===PAL.scene)PAL.scene.remove(PAL.king);
@@ -5031,7 +5041,7 @@ function kingStep(dt,env){
     if(k.rollT>0&&!hasClip(KCLIP.roll)){m.rotation.x=(1-k.rollT/0.55)*Math.PI*2;m.position.y=gy+Math.sin((1-k.rollT/0.55)*Math.PI)*0.25;}
     else{m.rotation.x=0;
       if(k.block&&H.acts.sneak){if(H.cur!=="sneak")heroPlay(m,"sneak",0.1);H.attackT=0.05;}
-      kingCarry(m,dt);animateHero(m,dt,k.atkT>0?0:(k.air?Math.max(k.spd,0.6):k.spd));kingHeadSteady(m,dt);thrustTick(k,m,dt);}
+      kingCarry(m,dt);animateHero(m,dt,k.atkT>0?0:(k.air?Math.max(k.spd,0.6):k.spd));kingHeadSteady(m,dt);kingGround(m,dt,k.atkT>0);thrustTick(k,m,dt);}
     // 투구 쓴 왕은 말총과 방패, 망토가 커서 구를 때 땅에 박힌다 → 머리와 엉덩이 뼈가 땅에서 일정 높이 아래로 내려가지 않게 몸을 들어 올린다
     if(k.rollT>0&&m.userData.helmet){const RB=m.userData.rollB||(m.userData.rollB=(()=>{const b={};m.traverse(o=>{if(o.isBone&&/(Head|Hips)$/.test(o.name))b[o.name.replace(/^.*(Head|Hips)$/,"$1")]=o;});return b;})());
       if(RB.Head&&RB.Hips){m.updateMatrixWorld(true);const lo=Math.min(RB.Head.getWorldPosition(_th.v[0]).y,RB.Hips.getWorldPosition(_th.v[1]).y)-m.position.y;if(lo<0.42)m.position.y+=0.42-lo;}}
@@ -7920,12 +7930,17 @@ function renderBattle(dt){
   for(const q of B.sq)q.climbing=false;
   if(BR.ladders&&BR.ladders.length&&B.wall){let li=0;const wh=wallH(),off=BR.ladL*Math.sin(BR.ladA)+0.15;const now2=VAT_T.value;
     for(const s of B.sq){if(li>=BR.ladders.length-1)break;if(s.side!==B.wallAtk||!act(s)||!s.lad||s.role!=="ladder"||s.engaged||s.state==="rout")continue;{const w=wIn(s.x,s.z);if(w<-(sqR(s)+6)||w>0||!wallUp(s.x,s.z))continue;}
-      const sa=towerFreeA(wAng(s.x,s.z),4.2),las=[sa-3.5/CW.R,sa+3.5/CW.R];/* 사다리는 탑을 비켜 성벽에 건다 */for(const la of las){const L=BR.ladders[li++];const p=wPt(la,-off);L.position.set(p.x,bH(p.x,p.z),p.z);L.rotation.order="YXZ";L.rotation.set(BR.ladA,Math.atan2(CW.x-p.x,CW.z-p.z),0);L.visible=true;}
+      /* 밀려 넘어진 사다리: 성벽 쪽 발을 축으로 바깥으로 1.2초 동안 넘어가 땅에 닿아 살짝 튀고, 누워 있다가 마지막 1.6초에 다시 세운다 */
+      let tilt=BR.ladA,down=false;{const e=s.ladFallT0!==undefined?B.t-s.ladFallT0:1e9,D=s.ladDownDur||0;if(e>=0&&e<D){down=true;const F=-1.47;
+        if(e<1.2){const u=e/1.2;tilt=BR.ladA+(F-BR.ladA)*u*u;}else if(e<1.5)tilt=F+0.07*Math.sin((e-1.2)/0.3*Math.PI);else if(e>D-1.6){const u=(D-e)/1.6;tilt=BR.ladA+(F-BR.ladA)*u*u;}else tilt=F;
+        if(!s.ladFellDone){s.ladFellDone=true;for(const f of s.figs){if(f.alive&&f.cst==="up"){f.cst="fall";f.hy=Math.max(0.3,f.cl||0);f.vy=1.2;f.kbx=Math.sin(f.cla||0)*3;f.kbz=-Math.cos(f.cla||0)*3;f.spin=rnd(-2.5,2.5);}}}}
+        else s.ladFellDone=false;}
+      const sa=towerFreeA(wAng(s.x,s.z),4.2),las=[sa-3.5/CW.R,sa+3.5/CW.R];/* 사다리는 탑을 비켜 성벽에 건다 */for(const la of las){const L=BR.ladders[li++];const p=wPt(la,-off);L.position.set(p.x,bH(p.x,p.z),p.z);L.rotation.order="YXZ";L.rotation.set(tilt,Math.atan2(CW.x-p.x,CW.z-p.z),0);L.visible=true;}
       // 사다리 앞에 두 줄로 늘어서고, 앞의 셋은 사다리를 오른다 — 꼭대기에서 수비병이 있으면 밀려 떨어진다
       const def=wallDefNear(s);let k=0;
       for(const f of s.figs){if(!f.alive)continue;const jj=k%2,rank=k>>1;k++;const la=las[jj];f.cla=la;
         if(f.cst==="fall"){if(!(f.hy>0)&&!(f.vy>0)){f.cst=null;}else continue;}
-        if(rank<3){const u=((now2*0.22+rank/3+jj*0.17)%1);if(f.lastU!==undefined&&u<f.lastU&&def&&Math.random()<0.55){const pt=wPt(la,-0.6);f.x=pt.x;f.z=pt.z;f.cst="fall";f.hy=wh;f.vy=2;f.kbx=-Math.sin(la)*3.5;f.kbz=Math.cos(la)*3.5;f.spin=rnd(-2.5,2.5);f.lastU=u;continue;}
+        if(rank<3&&!down){const u=((now2*0.22+rank/3+jj*0.17)%1);if(f.lastU!==undefined&&u<f.lastU&&def&&Math.random()<0.55){const pt=wPt(la,-0.6);f.x=pt.x;f.z=pt.z;f.cst="fall";f.hy=wh;f.vy=2;f.kbx=-Math.sin(la)*3.5;f.kbz=Math.cos(la)*3.5;f.spin=rnd(-2.5,2.5);f.lastU=u;continue;}
           f.lastU=u;f.cst="up";f.cl=u*wh;f.qp=null;}
         else{f.cst=null;const q=wPt(la,-(off+1.0+(rank-3)*0.95));const lx=Math.cos(la)*((rank%2)?0.35:-0.35),lz=Math.sin(la)*((rank%2)?0.35:-0.35);f.qp={x:q.x+lx,z:q.z+lz};}}
       s.climbing=true;}
@@ -8670,13 +8685,26 @@ function takeMen(s,n){n=Math.min(n,s.alive);if(n<=0)return 0;const hp=sqHp(s);s.
   for(let i=s.figs.length-1;i>=0&&rm>0;i--){const f=s.figs[i];if(f.alive){f.alive=false;rm--;}}if(s.alive<=0){s.dead=true;s.alive=0;}return n;}
 function siegeClimb(s,dt){const B=BT;if(!B.wall||s.side!==B.wallAtk||s.role!=="ladder"||isRng(s.t)||U[s.t].tags.includes("cavalry")||!s.lad||s.engaged||s.state==="rout")return;
   const w=wIn(s.x,s.z);if(w>0||w<-(sqR(s)+6)||!wallUp(s.x,s.z)){return;}
+  if(s.ladDown&&B.t<s.ladDown)return;   // 넘어진 사다리를 다시 세우는 동안은 오르지 못한다
   const def=wallDefNear(s);
   const isInf=baseT(s.t)==="inf"||s.t==="militia";   // 보병: 방패를 머리에 이고 가장 빨리, 가장 덜 떨어지며 오른다
   s.climbT=(s.climbT||0)+dt*({orc:1.25,goblin:1.2,ghoul:1}[s.t]||(isInf?1.9:0.85));
-  if(s.climbT<3.2*(wallWood()?1:clamp(wallH()/11,0.7,1.3)))return;s.climbT=0;   // 높은 돌 성벽일수록(나무 울타리는 그대로) 오르는 데 오래 걸린다(1단계 6.5m 0.7배 ~ 3단계 13.5m 1.23배)
+  const need=3.2*(wallWood()?1:clamp(wallH()/11,0.7,1.3));
+  /* 사다리 밀어 넘어뜨리기 (ladder.md, 2026-11-30): 오르기가 절반 넘게 찼을 때, 꼭대기 근처에 싸우지 않는 근접 수비병이 있으면 한 번 밀어 본다(사다리마다 12초에 한 번).
+     성공률 45% + 수비 사기 보정 - 보병(방패) 15% + 왕, 장군 근처 10%. 꼭대기에 이미 올라선 적이 있으면 못 민다. 넘어지면 사다리에 매달린 병사가 떨어지고(성벽 1단계 40%, 2단계 60%, 3단계 80%, 나무 울타리 30% 죽음), 6~10초(3단계 1.2배) 동안 다시 세운다 */
+  if(def&&s.climbT>need*0.5&&!s.pushTry&&B.t>(s.pushCd||0)){s.pushTry=true;s.pushCd=B.t+12;
+    const pu=B.sq.find(q=>act(q)&&q.side===B.wallDef&&q.state!=="rout"&&!isRng(q.t)&&(onWallTop(q)||(wIn(q.x,q.z)>0&&wIn(q.x,q.z)<WALL_T()+9))&&Math.hypot(q.x-s.x,q.z-s.z)<sqR(q)+18);
+    const topEnemy=B.sq.some(q=>act(q)&&q.side===s.side&&q.esc&&q.escTop&&Math.hypot(q.x-s.x,q.z-s.z)<sqR(s)+10);
+    if(pu&&!topEnemy){const lead=(B.kingPos&&s.side!==0&&Math.hypot(B.kingPos.x-s.x,B.kingPos.z-s.z)<30)||B.sq.some(q=>q.side===B.wallDef&&q.genId&&act(q)&&Math.hypot(q.x-s.x,q.z-s.z)<30);
+      const p=clamp(0.45+((pu.morale||50)-50)/200-(isInf?0.15:0)+(lead?0.1:0)-(pu.engaged?0.2:0)-(s.side===0?0.1:0),0.05,0.85);   /* 오르는 쪽 보정: 우리 병사는 망자보다 잘 버틴다(요새 공략에서 넘은 수가 33% 줄어 목표 25%를 넘었다) */   // 싸우는 중인 수비병은 덜 성공한다(싸우지 않을 때만 밀게 하면 판마다 2~4번뿐이라 맛이 없었다)
+      if(Math.random()<p){const lv=B.wall.lvl||0,kf=wallWood()?0.3:lv<=1?0.4:lv===2?0.6:0.8,on=Math.min(s.alive,Math.max(3,Math.round(s.men0*0.06))),kill=Math.round(on*kf);
+        if(kill)bDamage(null,s,sqHp(s)*kill/(s.side===1?OUR_K:1));s.climbT=0;s.pushTry=false;const D=rnd(6,10)*(lv>=3?1.2:1);s.ladDown=B.t+D;s.ladFallT0=B.t;s.ladDownDur=D;pu.morale=Math.min(100,(pu.morale||50)+3);B.log.push("사다리 넘어짐");
+        if(!B.headless){B.fx.push({k:"dust",x:s.x,z:s.z,t0:B.t,dur:1.2});if(!B.ladSaid||B.t-B.ladSaid>10){B.ladSaid=B.t;bSay(s.side===1?"수비병이 사다리를 밀어 넘어뜨렸다!":"망자가 사다리를 밀어냈다 — 다시 세운다!");}}
+        return;}}}
+  if(s.climbT<need)return;s.climbT=0;s.pushTry=false;   // 높은 돌 성벽일수록(나무 울타리는 그대로) 오르는 데 오래 걸린다(1단계 6.5m 0.7배 ~ 3단계 13.5m 1.23배)
   const n=Math.min(s.alive,Math.max(5,Math.round(s.men0*(isInf?0.17:0.13))));
-  // 꼭대기에 성벽 위 수비병이 있으면 절반 넘게 밀려 떨어져 죽는다
-  const fall=def?Math.round(n*(isInf?0.15:baseT(s.t)==="spear"?0.5:0.5)):Math.round(n*0.1);
+  // 꼭대기에 성벽 위 수비병이 있으면 밀려 떨어져 죽는다 (사다리 넘어뜨리기가 생겨 예전 비율의 3/4)
+  const fk=wallWood()?1:0.75,fall=def?Math.round(n*(isInf?0.15:0.5)*fk):Math.round(n*0.1);   // 나무 울타리(도시)는 밀 일이 거의 없어(판마다 0.2번) 예전 비율 그대로: 줄였더니 도시 방어전 승률이 10%p 떨어졌다
   if(fall){bDamage(null,s,sqHp(s)*fall/(s.side===1?OUR_K:1));}
   if(!act(s))return;const up=takeMen(s,n-fall);if(up<=0)return;
   const a=wAng(s.x,s.z),T=WALL_T(),p=wPt(a,T+4);
